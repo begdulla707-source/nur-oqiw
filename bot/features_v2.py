@@ -485,7 +485,7 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data=='group_refresh')
  async def group_refresh(q:CallbackQuery):
-  if q.from_user.id!=ADMIN or q.message.chat.type!='private':
+  if not CORE.is_admin(q.from_user.id) or q.message.chat.type!='private':
    return await q.answer('Bu bo‘lim faqat admin uchun.',show_alert=True)
   text,kb=await group_admin_page()
   await q.message.edit_text(text,parse_mode='HTML',reply_markup=kb)
@@ -493,7 +493,7 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data=='group_compose')
  async def group_compose(q:CallbackQuery):
-  if q.from_user.id!=ADMIN or q.message.chat.type!='private':
+  if not CORE.is_admin(q.from_user.id) or q.message.chat.type!='private':
    return await q.answer('Bu bo‘lim faqat admin uchun.',show_alert=True)
   if not CORE.known_groups():
    return await q.answer('Bot qo‘shilgan guruhlar ro‘yxati bo‘sh.',show_alert=True)
@@ -506,7 +506,7 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data.startswith('group_leave:'))
  async def group_leave_prepare(q:CallbackQuery):
-  if q.from_user.id!=ADMIN or q.message.chat.type!='private':
+  if not CORE.is_admin(q.from_user.id) or q.message.chat.type!='private':
    return await q.answer('Faqat admin foydalanadi.',show_alert=True)
   try:gid=int(q.data.split(':',1)[1])
   except (TypeError,ValueError):return await q.answer('Guruh ID noto‘g‘ri.',show_alert=True)
@@ -527,7 +527,7 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data.startswith('group_confirm_leave:'))
  async def group_leave_execute(q:CallbackQuery):
-  if q.from_user.id!=ADMIN or q.message.chat.type!='private':
+  if not CORE.is_admin(q.from_user.id) or q.message.chat.type!='private':
    return await q.answer('Faqat admin foydalanadi.',show_alert=True)
   try:gid=int(q.data.split(':',1)[1])
   except (TypeError,ValueError):return await q.answer('Guruh ID noto‘g‘ri.',show_alert=True)
@@ -565,13 +565,13 @@ def register(core,dp,bot,webapp_url):
  @core.app.get('/api/admin/menus')
  async def admin_menus(req:Request):
   tid,u=await auth(req)
-  if tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   return {'ok':True,'menus':{role:menu_config.items(db,role) for role in menu_config.DEFAULTS}}
 
  @core.app.post('/api/admin/menus')
  async def admin_menus_update(p:dict,req:Request):
   tid,u=await auth(req)
-  if tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   role=str(p.get('role',''))
   name=str(p.get('key',''))
   if role not in menu_config.DEFAULTS:return {'ok':False,'error':'invalid_role'}
@@ -709,7 +709,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.get('/api/admin/diagnostics')
  async def admin_diagnostics(req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   try:
    tests=db.all_tests();questions=sum(len(db.questions_for_test(t['test_id'])) for t in tests)
    storage='PostgreSQL' if db.USE_POSTGRES else 'SQLite (Render restartida ma’lumot yo‘qolishi mumkin)'
@@ -720,13 +720,13 @@ def register(core,dp,bot,webapp_url):
  @core.app.get('/api/admin/render-usage')
  async def admin_render_usage(req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   return await render_usage_data()
 
  @core.app.get('/api/admin/schedule')
  async def admin_schedule_get(req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   raw=db.get_setting('awake_schedule','{}')
   try:cfg=json.loads(raw)
   except Exception:cfg={}
@@ -734,7 +734,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.post('/api/admin/schedule')
  async def admin_schedule_save(p:dict,req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   import re
   day=str(p.get('date','')).strip();start=str(p.get('start','')).strip();end=str(p.get('end','')).strip()
   if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',day) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',start) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',end):
@@ -746,7 +746,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.post('/api/admin/jarvis')
  async def admin_jarvis(p:dict, req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   api_key=os.getenv('OPENAI_API_KEY','').strip()
   if not api_key:return {'ok':False,'error':'api_key_missing'}
   incoming=p.get('messages',[])
@@ -885,7 +885,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.get('/api/admin/overview')
  async def admin_overview(req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   tests=[];all_rows=[]
   for t in db.all_tests():
    attempts=db.all_attempts_for_test(t['test_id'])
@@ -914,7 +914,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.post('/api/admin/mock/create')
  async def admin_mock_create(p:dict,req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   name=str(p.get('name','')).strip()[:120];channel=str(p.get('required_channel','')).strip();channel_link=str(p.get('required_channel_link','')).strip();questions_channel=str(p.get('questions_channel','')).strip()
   try:duration=int(p.get('duration_minutes',0))
   except Exception:return {'ok':False,'error':'invalid_duration'}
@@ -935,7 +935,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.post('/api/admin/mock/question/add')
  async def admin_mock_question_add(p:dict,req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   test_id=str(p.get('test_id','')).strip();test=db.get_test(test_id)
   if not test or not int(test['is_mock'] or 0):return {'ok':False,'error':'mock_test_not_found'}
   if test['timer_started_at'] or any(a['started_at'] for a in db.all_attempts_for_test(test_id)):return {'ok':False,'error':'mock_already_started','message':'Test boshlangan. Savollar endi o‘zgartirilmaydi.'}
@@ -951,7 +951,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.post('/api/admin/mock/code/set')
  async def admin_mock_code_set(p:dict,req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   test_id=str(p.get('test_id','')).strip();test=db.get_test(test_id);code=str(p.get('code','')).strip()
   if not test or not int(test['is_mock'] or 0):return {'ok':False,'error':'mock_test_not_found'}
   import re
@@ -965,7 +965,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.post('/api/admin/mock/publish')
  async def admin_mock_publish(p:dict,req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   test_id=str(p.get('test_id','')).strip();test=db.get_test(test_id)
   if not test or not int(test['is_mock'] or 0):return {'ok':False,'error':'mock_test_not_found'}
   published=bool(p.get('published'))
@@ -985,7 +985,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.post('/api/admin/mock/questions-pdf')
  async def admin_mock_questions_pdf(p:dict,req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   test_id=str(p.get('test_id','')).strip();test=db.get_test(test_id)
   if not test or not int(test['is_mock'] or 0):return {'ok':False,'error':'mock_test_not_found'}
   if not int(test['code_set'] or 0):return {'ok':False,'error':'code_required'}
@@ -1009,7 +1009,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.get('/api/admin/mock/share')
  async def admin_mock_share(req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   test_id=str(req.query_params.get('test_id','')).strip();test=db.get_test(test_id)
   if not test or not int(test['is_mock'] or 0):return {'ok':False,'error':'mock_test_not_found'}
   if not int(test['code_set'] or 0):return {'ok':False,'error':'code_required'}
@@ -1022,7 +1022,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.post('/api/admin/mock/results-pdf')
  async def admin_mock_results_pdf(p:dict,req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   test_id=str(p.get('test_id','')).strip();test=db.get_test(test_id)
   if not test or not int(test['is_mock'] or 0):return {'ok':False,'error':'mock_test_not_found'}
   recalculate_mock_scores(test_id);path=''
@@ -1041,7 +1041,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.post('/api/admin/test/create')
  async def admin_create_test(p:dict,req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   name=str(p.get('name','')).strip()[:120];code=str(p.get('code','')).strip()
   import re
   if not name or not re.fullmatch(r'[A-Za-z0-9_-]{3,40}',code):return {'ok':False,'error':'invalid_test'}
@@ -1055,7 +1055,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.get('/api/admin/test/questions')
  async def admin_test_questions(req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   test_id=str(req.query_params.get('test_id','')).strip();t=db.get_test(test_id)
   if not t:return {'ok':False,'error':'test_not_found'}
   rows=db.questions_for_test(test_id)
@@ -1068,7 +1068,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.post('/api/admin/test/question/update')
  async def admin_test_question_update(p:dict,req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   test_id=str(p.get('test_id','')).strip();t=db.get_test(test_id)
   if not t:return {'ok':False,'error':'test_not_found'}
   if int(t['is_mock'] or 0) and (t['timer_started_at'] or any(a['started_at'] for a in db.all_attempts_for_test(test_id))):return {'ok':False,'error':'mock_already_started'}
@@ -1092,7 +1092,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.post('/api/admin/test/top1')
  async def admin_test_top1(p:dict,req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   test_id=str(p.get('test_id','')).strip();t=db.get_test(test_id)
   if not t:return {'ok':False,'error':'test_not_found'}
   username=str(p.get('username','')).strip().lstrip('@').lower()
@@ -1124,7 +1124,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.get('/api/admin/test/results')
  async def admin_test_results(req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   test_id=str(req.query_params.get('test_id','')).strip();t=db.get_test(test_id)
   if not t:return {'ok':False,'error':'test_not_found'}
   questions=db.questions_for_test(test_id);rows=db.all_attempts_for_test(test_id)
@@ -1143,7 +1143,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.post('/api/admin/test/toggle')
  async def admin_toggle_test(p:dict,req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   test_id=str(p.get('test_id','')).strip();t=db.get_test(test_id)
   if not t:return {'ok':False,'error':'test_not_found'}
   if int(t['is_mock'] or 0) and int(t['active']):
@@ -1168,7 +1168,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.post('/api/admin/jarvis/action')
  async def admin_jarvis_action(p:dict,req:Request):
   tid,u=await auth(req)
-  if not tid or tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not tid or not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   action=p.get('action')
   if not isinstance(action,dict):return {'ok':False,'error':'invalid_action'}
   kind=action.get('type')
@@ -1260,7 +1260,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.get('/api/admin/paid/access')
  async def admin_paid_access(req:Request):
   tid,u=await auth(req)
-  if tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   test_id=str(req.query_params.get('test_id',''))
   if not db.is_paid_test(test_id):return {'ok':False,'error':'paid_test_not_found'}
   users=[{'telegram_id':int(x['telegram_id']),'full_name':x['full_name'] or 'Ismsiz','granted_at':x['granted_at']} for x in db.paid_access_list(test_id)]
@@ -1269,7 +1269,7 @@ def register(core,dp,bot,webapp_url):
  @core.app.post('/api/admin/paid/access')
  async def admin_paid_access_update(req:Request,p:dict):
   tid,u=await auth(req)
-  if tid!=ADMIN:return {'ok':False,'error':'admin_only'}
+  if not CORE.is_admin(tid):return {'ok':False,'error':'admin_only'}
   test_id=str(p.get('test_id',''))
   if not db.is_paid_test(test_id):return {'ok':False,'error':'paid_test_not_found'}
   try:target=int(p.get('telegram_id','0'))
@@ -1309,7 +1309,7 @@ def register(core,dp,bot,webapp_url):
   if is_mock and not int(t['published'] or 0):
    existing=db.get_attempt(t['test_id'],tid)
    if not existing or not existing['started_at']:return {'ok':False,'error':'test_not_found'}
-  if tid!=ADMIN and not is_mock and not await CORE.subscribed(tid):return {'ok':False,'error':'subscription_required'}
+  if not CORE.is_admin(tid) and not is_mock and not await CORE.subscribed(tid):return {'ok':False,'error':'subscription_required'}
   if is_mock and mock_clock_expired(t):
    await finish_mock_test(t,'timer')
    return {'ok':False,'error':'mock_timer_ended','is_mock':True,'test_name':t['name']}
@@ -1353,7 +1353,7 @@ def register(core,dp,bot,webapp_url):
   tid,u=await auth(req)
   if not tid or not u or not u['full_name']:
    return {'ok':False,'error':'not_authorized'}
-  if tid!=ADMIN and not await CORE.subscribed(tid):
+  if not CORE.is_admin(tid) and not await CORE.subscribed(tid):
    return {'ok':False,'error':'subscription_required'}
   code=str(p.get('code','')).strip()
   t=db.get_test_by_code_or_name(code) if code else None
@@ -1379,7 +1379,7 @@ def register(core,dp,bot,webapp_url):
   if not tid or not u or not t:return {'ok':False,'error':'not_authorized'}
   if not db.can_access_test(t['test_id'],tid,ADMIN):return {'ok':False,'error':'test_not_found'}
   is_mock=bool(int(t['is_mock'] or 0))
-  if tid!=ADMIN and not is_mock and not await CORE.subscribed(tid):return {'ok':False,'error':'subscription_required'}
+  if not CORE.is_admin(tid) and not is_mock and not await CORE.subscribed(tid):return {'ok':False,'error':'subscription_required'}
   if is_mock:
    joined,link=await mock_subscription(tid,t)
    if not joined:return {'ok':False,'error':'mock_subscription_required','channel_link':link,'is_mock':True}
@@ -1401,7 +1401,7 @@ def register(core,dp,bot,webapp_url):
   existing_attempt=db.get_attempt(t['test_id'],tid)
   if (is_mock and (not existing_attempt or not str(existing_attempt['participant_name'] or '').strip())) or (not is_mock and not u['full_name']):return {'ok':False,'error':'not_authorized'}
   if not db.can_access_test(t['test_id'],tid,ADMIN):return {'ok':False,'error':'test_not_found'}
-  if tid!=ADMIN and not is_mock and not await CORE.subscribed(tid):return {'ok':False,'error':'subscription_required'}
+  if not CORE.is_admin(tid) and not is_mock and not await CORE.subscribed(tid):return {'ok':False,'error':'subscription_required'}
   if is_mock:
    joined,link=await mock_subscription(tid,t)
    if not joined:return {'ok':False,'error':'mock_subscription_required','channel_link':link,'is_mock':True}
@@ -1445,7 +1445,7 @@ def register(core,dp,bot,webapp_url):
   existing_attempt=db.get_attempt(t['test_id'],tid)
   if (is_mock and (not existing_attempt or not str(existing_attempt['participant_name'] or '').strip())) or (not is_mock and not u['full_name']):return {'ok':False,'error':'not_authorized'}
   if not db.can_access_test(t['test_id'],tid,ADMIN):return {'ok':False,'error':'test_not_found'}
-  if tid!=ADMIN and not is_mock and not await CORE.subscribed(tid):return {'ok':False,'error':'subscription_required'}
+  if not CORE.is_admin(tid) and not is_mock and not await CORE.subscribed(tid):return {'ok':False,'error':'subscription_required'}
   if is_mock:
    joined,link=await mock_subscription(tid,t)
    if not joined:return {'ok':False,'error':'mock_subscription_required','channel_link':link,'is_mock':True}
@@ -1520,7 +1520,7 @@ def register(core,dp,bot,webapp_url):
   await m.answer('\n\n'.join(lines),reply_markup=user_menu())
  @r.message(F.text=='Pulli testlar')
  async def paid_tests_menu(m:Message):
-  if m.from_user.id==ADMIN:
+  if CORE.is_admin(m.from_user.id):
    ast('admin')
    tests=db.paid_tests_for_user(ADMIN,ADMIN)
    return await m.answer(
@@ -1547,7 +1547,7 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data=='paid_list')
  async def paid_list(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Ruxsat yo‘q.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Ruxsat yo‘q.',show_alert=True)
   tests=db.paid_tests_for_user(ADMIN,ADMIN)
   await q.message.edit_text(
    '<b>PULLI TESTLAR · ADMIN</b>\n\n'
@@ -1558,7 +1558,7 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data=='paid_new')
  async def paid_new(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Ruxsat yo‘q.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Ruxsat yo‘q.',show_alert=True)
   clear_draft()
   save_draft({'paid':True})
   ast('new_code')
@@ -1572,7 +1572,7 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data.startswith('paid_admin:'))
  async def paid_admin_actions(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Ruxsat yo‘q.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Ruxsat yo‘q.',show_alert=True)
   test_id=q.data.split(':',1)[1]
   t=db.get_test(test_id)
   if not t or not db.is_paid_test(test_id):
@@ -1590,7 +1590,7 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data.startswith('paid_grant:'))
  async def paid_grant_enter(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Ruxsat yo‘q.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Ruxsat yo‘q.',show_alert=True)
   test_id=q.data.split(':',1)[1]
   if not db.is_paid_test(test_id):return await q.answer('Pulli test topilmadi.',show_alert=True)
   # Telegram's native user selection works ONLY on a reply keyboard.
@@ -1612,7 +1612,7 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data.startswith('paid_members:'))
  async def paid_members(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Ruxsat yo‘q.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Ruxsat yo‘q.',show_alert=True)
   tid=q.data.split(':',1)[1]
   if not db.is_paid_test(tid):return await q.answer('Test topilmadi.',show_alert=True)
   users=db.paid_access_list(tid)
@@ -1632,7 +1632,7 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data.startswith('paid_rm:'))
  async def paid_revoke_confirm(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Ruxsat yo‘q.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Ruxsat yo‘q.',show_alert=True)
   _,tid,uid=q.data.split(':',2)
   if not db.is_paid_test(tid):return await q.answer('Test topilmadi.',show_alert=True)
   name=db.get_user(int(uid))
@@ -1648,7 +1648,7 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data.startswith('paid_yesrm:'))
  async def paid_revoke_do(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Ruxsat yo‘q.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Ruxsat yo‘q.',show_alert=True)
   _,tid,uid=q.data.split(':',2)
   if not db.is_paid_test(tid):return await q.answer('Test topilmadi.',show_alert=True)
   db.paid_revoke(tid,int(uid))
@@ -1658,7 +1658,7 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data.startswith('paid_ok:'))
  async def paid_grant_confirm(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Ruxsat yo‘q.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Ruxsat yo‘q.',show_alert=True)
   _,tid,uid=q.data.split(':',2)
   current=db.get_user(ADMIN)
   if not current or str(current['state'])!='paid_confirm:'+tid+':'+uid:
@@ -1685,7 +1685,7 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data.startswith('paid_cancel:'))
  async def paid_grant_cancel(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Ruxsat yo‘q.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Ruxsat yo‘q.',show_alert=True)
   tid=q.data.split(':',1)[1]
   ast('admin')
   await q.message.edit_text('Qatnashchi qo‘shish bekor qilindi.',reply_markup=InlineKeyboardMarkup(inline_keyboard=[
@@ -1998,11 +1998,11 @@ def register(core,dp,bot,webapp_url):
    d=draft();db.upsert_test_question(d['test_id'],int(d['number']),'',[],txt,'written');clear_draft();ast('admin');return await m.answer(f"{d['number']}-savol saqlandi.",reply_markup=test_kb(d['test_id']))
  @r.callback_query(F.data=='t_check_list')
  async def tcl(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   await q.message.edit_text('Tekshirish uchun testni tanlang:',reply_markup=tests_kb());await q.answer()
  @r.callback_query(F.data.startswith('t_check:'))
  async def tcheck(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   tid=q.data.split(':',1)[1];t=db.get_test(tid)
   if not t:return await q.answer('Test topilmadi',show_alert=True)
   if not int(t['active']):return await q.answer('Avval testni qayta oching.',show_alert=True)
@@ -2016,7 +2016,7 @@ def register(core,dp,bot,webapp_url):
   await q.answer('Tekshiruv akkaunti yaratildi')
  @r.callback_query(F.data.startswith('t_check_ans:'))
  async def tcheck_answer(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   try:
    _,tid,fake_id,index,letter=q.data.split(':');fake_id=int(fake_id);index=int(index)
    qs=db.questions_for_test(tid);a=db.get_attempt(tid,fake_id)
@@ -2030,11 +2030,11 @@ def register(core,dp,bot,webapp_url):
    await q.answer('Javobni saqlashda xatolik',show_alert=True)
  @r.callback_query(F.data=='t_list')
  async def tl(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   await q.message.edit_text('TESTLAR',reply_markup=tests_kb());await q.answer()
  @r.callback_query(F.data.startswith('t_new_ans:'))
  async def new_answer(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   d=draft();u=db.get_user(ADMIN);letter=q.data.rsplit(':',1)[-1]
   if letter not in 'ABCD' or not d.get('code') or not d.get('name') or not d.get('count') or (u and u['state']!='new_answer'):
    return await q.answer('Test yaratish sessiyasi topilmadi. Qaytadan boshlang.',show_alert=True)
@@ -2063,7 +2063,7 @@ def register(core,dp,bot,webapp_url):
    return await q.answer('Test saqlanmadi. Qaytadan urinib ko‘ring.',show_alert=True)
  @r.callback_query(F.data.startswith('t_new_kind:'))
  async def new_kind(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   d=draft();u=db.get_user(ADMIN);kind=q.data.rsplit(':',1)[-1]
   if not d.get('code') or not d.get('name') or not d.get('count') or not u or u['state']!='new_kind':
    return await q.answer('Test yaratish bosqichi eskirgan. Yangi testni qaytadan boshlang.',show_alert=True)
@@ -2083,21 +2083,21 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data=='t_new')
  async def tn(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   clear_draft();ast('new_code');await q.message.answer('Yangi testning KIRISH KODINI qo‘lda tanlang.\nMasalan: MAT2026');await q.answer()
  @r.callback_query(F.data.startswith('t_pick:'))
  async def tp(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   tid=q.data.split(':',1)[1];t=db.get_test(tid)
   if not t:return await q.answer('Test topilmadi',show_alert=True)
   db.set_setting('admin_test_id',tid);await q.message.edit_text(f"{t['name']}\n\nKod: {t['code']}\nSavollar: {len(db.questions_for_test(tid))}",reply_markup=test_kb(tid));await q.answer()
  @r.callback_query(F.data.startswith('t_add:'))
  async def ta(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   await q.message.answer('Savol turini tanlang:',reply_markup=type_kb(q.data.split(':',1)[1]));await q.answer()
  @r.callback_query(F.data.startswith('t_choice:'))
  async def tc(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   tid=q.data.split(':',1)[1]
   if db.is_paid_test(tid):
    save_draft({'test_id':tid,'kind':'choice'})
@@ -2107,7 +2107,7 @@ def register(core,dp,bot,webapp_url):
   clear_draft();ast('choice_num:'+tid);await q.message.answer('Faqat savol raqamini kiriting. Masalan: 1');await q.answer()
  @r.callback_query(F.data.startswith('t_written:'))
  async def tw(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   tid=q.data.split(':',1)[1]
   if db.is_paid_test(tid):
    save_draft({'test_id':tid,'kind':'written'})
@@ -2117,13 +2117,13 @@ def register(core,dp,bot,webapp_url):
   clear_draft();ast('written_num:'+tid);await q.message.answer('Faqat savol raqamini kiriting. Masalan: 1');await q.answer()
  @r.callback_query(F.data.startswith('t_ans:'))
  async def tans(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   _,tid,n,letter=q.data.split(':');d=draft()
   if d.get('test_id')!=tid or int(d.get('number',-1))!=int(n):return await q.answer('Savol sessiyasi eskirgan.',show_alert=True)
   db.upsert_test_question(tid,int(n),'',['A','B','C','D'],letter,'choice');clear_draft();ast('admin');await q.message.answer(f'{n}-savol saqlandi. To‘g‘ri javob: {letter}',reply_markup=test_kb(tid));await q.answer('Saqlandi')
  @r.callback_query(F.data.startswith('paid_qanswer:'))
  async def paid_save_answer(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Ruxsat yo‘q.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Ruxsat yo‘q.',show_alert=True)
   try:_,tid,letter=q.data.split(':',2)
   except ValueError:return await q.answer('Noto‘g‘ri so‘rov.',show_alert=True)
   d=draft()
@@ -2141,12 +2141,12 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data=='mock_new')
  async def mock_new_callback(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Faqat administrator.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Faqat administrator.',show_alert=True)
   kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='ADMIN PANELNI OCHISH',web_app=WebAppInfo(url=WEBAPP.rstrip('/')+'/admin#mock-tests'),style='primary')],[InlineKeyboardButton(text='ORTGA QAYTISH',callback_data='mock_back')]])
   await q.message.answer('Yangi MOCK testni admin paneldagi “MOCK testlar” bo‘limida yarating.',reply_markup=kb);await q.answer()
  @r.callback_query(F.data=='mock_list')
  async def mock_list_callback(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Faqat administrator.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Faqat administrator.',show_alert=True)
   mocks=[t for t in db.all_tests() if int(t['is_mock'] or 0)];lines=['MOCK TESTLAR',''];buttons=[]
   for test in mocks[:40]:
    published=bool(int(test['published'] or 0));code=str(test['code']) if int(test['code_set'] or 0) else 'kod belgilanmagan'
@@ -2157,7 +2157,7 @@ def register(core,dp,bot,webapp_url):
   await q.message.answer('\n'.join(lines) if mocks else 'Hozircha MOCK test yaratilmagan.',reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons));await q.answer()
  @r.callback_query(F.data.startswith('mock_publish:'))
  async def mock_publish_callback(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Faqat administrator.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Faqat administrator.',show_alert=True)
   test_id=q.data.split(':',1)[1];test=db.get_test(test_id)
   if not test or not int(test['is_mock'] or 0):return await q.answer('MOCK test topilmadi.',show_alert=True)
   published=not bool(int(test['published'] or 0))
@@ -2177,7 +2177,7 @@ def register(core,dp,bot,webapp_url):
   await q.message.answer(f"{test['name']}: {'aktiv testlarga chiqarildi' if published else 'aktiv ro‘yxatdan yashirildi'}.",reply_markup=mock_admin_kb())
  @r.callback_query(F.data.startswith('mock_link:'))
  async def mock_link_callback(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Faqat administrator.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Faqat administrator.',show_alert=True)
   test=db.get_test(q.data.split(':',1)[1])
   if not test or not int(test['is_mock'] or 0) or not int(test['code_set'] or 0):return await q.answer('MOCK test kodi topilmadi.',show_alert=True)
   if not int(test['published'] or 0):return await q.answer('Avval testni aktiv ro‘yxatga chiqaring.',show_alert=True)
@@ -2187,16 +2187,16 @@ def register(core,dp,bot,webapp_url):
   await q.answer('Havola tayyor.')
  @r.callback_query(F.data=='mock_back')
  async def mock_back_callback(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Faqat administrator.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Faqat administrator.',show_alert=True)
   db.update_user(ADMIN,state='admin');await q.message.answer('Admin boshqaruv menyusi.',reply_markup=core.admin_kb());await q.answer()
  @r.callback_query(F.data.startswith('t_open:'))
  async def to(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   tid=q.data.split(':',1)[1];db.set_test_active(tid,1);t=db.get_test(tid)
   await q.message.edit_text(f"TEST QAYTA OCHILDI\n\n{t['name']}\nKod: {t['code']}",reply_markup=test_kb(tid));await q.answer('Test qayta ochildi')
  @r.callback_query(F.data.startswith('t_close:'))
  async def tx(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   tid=q.data.split(':',1)[1];t=db.get_test(tid)
   if not t:return await q.answer('Test topilmadi.',show_alert=True)
   db.set_test_active(tid,0)
@@ -2204,18 +2204,18 @@ def register(core,dp,bot,webapp_url):
   await q.answer('Test yopildi; javoblar saqlandi')
  @r.callback_query(F.data.startswith('t_delete:'))
  async def td(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   tid=q.data.split(':',1)[1];t=db.get_test(tid)
   if not t:return await q.answer('Test topilmadi',show_alert=True)
   kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='HA, BUTUNLAY O‘CHIRISH',callback_data=f't_delete_yes:{tid}')],[InlineKeyboardButton(text='BEKOR QILISH',callback_data=f't_pick:{tid}')]])
   await q.message.edit_text(f"Diqqat! «{t['name']}» testi, savollari va natijalari butunlay o‘chiriladi. Davom etasizmi?",reply_markup=kb);await q.answer()
  @r.callback_query(F.data.startswith('t_delete_yes:'))
  async def td_yes(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   tid=q.data.split(':',1)[1];db.delete_test(tid);await q.message.edit_text('Test va unga tegishli savollar/natijalar butunlay o‘chirildi.',reply_markup=tests_kb());await q.answer('O‘chirildi')
  @r.callback_query(F.data.startswith('t_q:'))
  async def tq(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   tid=q.data.split(':',1)[1];qs=db.questions_for_test(tid)
   if db.is_paid_test(tid):
    parts=['<b>PULLI TEST SAVOLLARI</b>','']
@@ -2231,7 +2231,7 @@ def register(core,dp,bot,webapp_url):
   await q.answer()
  @r.callback_query(F.data.startswith('t_archive_results'))
  async def archive_results(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Ruxsat yo‘q',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Ruxsat yo‘q',show_alert=True)
   from html import escape as html_escape
   rows=db.all_permanent_results(200)
   try:page=max(0,int(q.data.split(':',1)[1])) if ':' in q.data else 0
@@ -2260,7 +2260,7 @@ def register(core,dp,bot,webapp_url):
   await q.answer()
  @r.callback_query(F.data.startswith('subadmin:'))
  async def subscription_buttons(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return await q.answer('Faqat administrator uchun.',show_alert=True)
+  if not CORE.is_admin(q.from_user.id):return await q.answer('Faqat administrator uchun.',show_alert=True)
   op=q.data.split(':',1)[1]
   if op=='edit':
    db.update_user(ADMIN,state='subscription_channels')
@@ -2288,26 +2288,26 @@ def register(core,dp,bot,webapp_url):
 
  @r.callback_query(F.data.startswith('t_results:'))
  async def tr(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   tid=q.data.split(':',1)[1];rows=db.all_attempts_for_test(tid);lines=['NATIJALAR',''];
   for i,x in enumerate(rows,1):lines.append(f"{i}. {x['full_name'] or 'Ismsiz'} · {result_label(x)} · {'Yakunlangan' if x['submitted'] else 'Faol'}")
   text='\n'.join(lines) if rows else 'Hali qatnashchi yo‘q.';await q.message.edit_text(text[:3900],reply_markup=test_kb(tid));await q.answer()
  @r.callback_query(F.data.startswith('t_link:'))
  async def link(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   t=db.get_test(q.data.split(':',1)[1]);me=await BOT.get_me();await q.message.answer(f"KOD: {t['code']}\nBOT: https://t.me/{me.username}?start={t['code']}\nMINI APP: {WEBAPP.rstrip('/')}/test?code={t['code']}");await q.answer()
  @r.callback_query(F.data.startswith('t_group:'))
  async def group(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   t=db.get_test(q.data.split(':',1)[1]);me=await BOT.get_me();await q.message.answer(f"{t['name']}\n\nTest kodi: {t['code']}\nBot linki: https://t.me/{me.username}?start={t['code']}\n\nSavollar PDF/materialda beriladi. Mini App faqat A/B/C/D javoblarini qabul qiladi.");await q.answer()
  @r.callback_query(F.data.startswith('t_pdf:'))
  async def pdf(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   await q.answer('PDF tayyorlanmoqda...')
   tid=q.data.split(':',1)[1];t=db.get_test(tid);path=f'/tmp/{secrets.token_hex(8)}.pdf';build_test_pdf(tid,path);await BOT.send_document(ADMIN,FSInputFile(path),caption=f"PDF NATIJA — {t['name']} — {t['code']}")
  @r.callback_query(F.data=='broadcast_send')
  async def broadcast_send(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   pending=json.loads(db.get_setting('pending_broadcast','{}') or '{}');message=str(pending.get('text','')).strip()
   groups=CORE.known_groups()
   if not message:return await q.answer('Yuboriladigan xabar topilmadi.',show_alert=True)
@@ -2322,13 +2322,13 @@ def register(core,dp,bot,webapp_url):
   await q.answer('Yakunlandi')
  @r.callback_query(F.data=='broadcast_cancel')
  async def broadcast_cancel(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   db.set_setting('pending_broadcast','{}');db.update_user(ADMIN,state='admin')
   await q.message.answer('Guruh xabari bekor qilindi.')
   await q.answer('Bekor qilindi')
  @r.callback_query(F.data=='notification_send')
  async def notification_send(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   pending=json.loads(db.get_setting('pending_notification','{}') or '{}')
   try:
    source_chat_id=int(pending['source_chat_id']);source_message_id=int(pending['source_message_id'])
@@ -2349,13 +2349,13 @@ def register(core,dp,bot,webapp_url):
   await q.answer('Yakunlandi')
  @r.callback_query(F.data=='notification_cancel')
  async def notification_cancel(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   db.set_setting('pending_notification','{}');db.update_user(ADMIN,state='admin')
   await q.message.answer('Bildirishnoma bekor qilindi.')
   await q.answer('Bekor qilindi')
  @r.callback_query(F.data.startswith('premium_set:'))
  async def premium_set(q:CallbackQuery):
-  if q.from_user.id!=ADMIN:return
+  if not CORE.is_admin(q.from_user.id):return
   tier=q.data.split(':',1)[1]
   if tier not in ('premium','default'):return await q.answer('Tarif noto‘g‘ri.',show_alert=True)
   try:target=int(db.get_setting('premium_target_user','0'))
