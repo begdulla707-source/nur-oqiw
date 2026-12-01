@@ -21,7 +21,15 @@ _boot_t0=_time.monotonic()
 if os.getenv('NUR_SKIP_SCHEMA_INIT')!='1':init();ensure_schema();seed()
 else:logger.info('Worker is using the service-managed database schema')
 logger.info('Database schema ready in %.2fs',_time.monotonic()-_boot_t0)
-TOKEN=os.getenv('BOT_TOKEN','');ADMIN=int(os.getenv('ADMIN_CHAT_ID','8379731556'));TZ=ZoneInfo(os.getenv('TIMEZONE','Asia/Tashkent'));PORT=int(os.getenv('PORT','10000'))
+TOKEN=os.getenv('BOT_TOKEN','');ADMIN=int(os.getenv('ADMIN_CHAT_ID','8379731556'));ADMIN_IDS={ADMIN}
+for _admin_id in os.getenv('ADMIN_CHAT_IDS','').split(','):
+    try:
+        if _admin_id.strip():ADMIN_IDS.add(int(_admin_id.strip()))
+    except ValueError:pass
+def is_admin(user_id):
+    try:return int(user_id) in ADMIN_IDS
+    except (TypeError,ValueError):return False
+TZ=ZoneInfo(os.getenv('TIMEZONE','Asia/Tashkent'));PORT=int(os.getenv('PORT','10000'))
 WEBAPP=os.getenv('WEBAPP_URL','https://nukuspro.uz');WEBHOOK_URL=os.getenv('WEBHOOK_URL',('https://nur-oqiw-bot.mcweb.uz/telegram/webhook' if os.getenv('MCWEB_READY')=='1' else 'https://nur-oqiw.onrender.com/telegram/webhook'));WEBHOOK_SECRET=os.getenv('WEBHOOK_SECRET','nur_oqiw_webhook')
 TELEGRAM_UPDATES_MODE=os.getenv('TELEGRAM_UPDATES_MODE','webhook').strip().lower()
 if TELEGRAM_UPDATES_MODE not in ('webhook','polling'):TELEGRAM_UPDATES_MODE='webhook'
@@ -136,10 +144,10 @@ async def health():return {'ok':True,'service':'nur-oqiw','storage':'postgres' i
 async def start(m:Message):
     u=ensure_user(m.from_user.id)
     if m.from_user.username:set_setting('telegram_username_'+str(m.from_user.id),m.from_user.username.lstrip('@').lower())
-    if m.from_user.id==ADMIN:
+    if is_admin(m.from_user.id):
         name=' '.join(x for x in [m.from_user.first_name,m.from_user.last_name] if x).strip()
-        if name and not u['full_name']:upsert_user(ADMIN,name)
-        update_user(ADMIN,state='code')
+        if name and not u['full_name']:upsert_user(m.from_user.id,name)
+        update_user(m.from_user.id,state='code')
         return await m.answer('NUR O‘QIW ORAYI\n\nFoydalanuvchi bo‘limiga xush kelibsiz. Admin paneli alohida tugmada bo‘ladi.',reply_markup=admin_user_menu())
     if not await subscribed(m.from_user.id):update_user(m.from_user.id,state='subscribe',code_ok=0);await m.answer('Testga kirishdan oldin majburiy kanallarga obuna bo‘ling.',reply_markup=sub_kb());return
     if u['full_name']:
@@ -156,8 +164,8 @@ async def start(m:Message):
 async def start_deep_link(m:Message):
     u=ensure_user(m.from_user.id)
     if m.from_user.username:set_setting('telegram_username_'+str(m.from_user.id),m.from_user.username.lstrip('@').lower())
-    if m.from_user.id==ADMIN:
-        update_user(ADMIN,state='admin');return await m.answer('NUR O‘QIW ORAYI\n\nAdmin boshqaruv paneli.',reply_markup=admin_kb())
+    if is_admin(m.from_user.id):
+        update_user(m.from_user.id,state='admin');return await m.answer('NUR O‘QIW ORAYI\n\nAdmin boshqaruv paneli.',reply_markup=admin_user_menu())
     parts=(m.text or '').split(maxsplit=1)
     payload=parts[1].strip() if len(parts)>1 else ''
     t=get_test_by_code_or_name(payload) if payload else None
@@ -339,7 +347,7 @@ async def change_test_code(m:Message):
     update_user(m.from_user.id,state='test_code',code_ok=0)
     await m.answer('Yangi testning kirish kodini kiriting:')
 
-@dp.message(F.text & (F.from_user.id!=ADMIN) & ~F.text.in_(MENU_TEXTS))
+@dp.message(F.text & ~F.from_user.id.in_(ADMIN_IDS) & ~F.text.in_(MENU_TEXTS))
 async def registration_text(m:Message):
     u=ensure_user(m.from_user.id);st=u['state'] or 'code';text=m.text.strip()
     if st=='name' or st.startswith('name_code:'):
@@ -523,10 +531,10 @@ menus.install(dp,__import__('bot.db',fromlist=['get_setting']),ADMIN,WEBAPP)
 async def enter_admin_panel(m:Message):
     if m.chat.type!='private':
         return
-    if m.from_user.id != ADMIN:
+    if not is_admin(m.from_user.id):
         await m.answer('Bu bo‘lim faqat administrator uchun.')
         return
-    update_user(ADMIN,state='admin')
+    update_user(m.from_user.id,state='admin')
     kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='Admin panelini ochish',web_app=WebAppInfo(url=WEBAPP.rstrip('/')+'/admin'))]])
     await m.answer('Admin paneli tayyor. Ochish uchun quyidagi tugmani bosing.',reply_markup=kb)
     await m.answer('Admin boshqaruv menyusi.',reply_markup=admin_kb())
